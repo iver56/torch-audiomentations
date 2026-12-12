@@ -123,6 +123,10 @@ class LowPassFilter(BaseWaveformTransform):
                     samples[i], cutoffs_as_fraction_of_sample_rate[i].item()
                 )
         else:
+            if next(self.cached_lpf.buffers()).dtype != samples.dtype:
+                # Rebuild to avoid retaining coefficients rounded by an earlier cast.
+                self.cached_lpf = julius.LowPassFilter(cutoff=self.cached_lpf.cutoff)
+            self.cached_lpf.to(samples)
             for i in range(batch_size):
                 samples[i] = self.cached_lpf(samples[i])
 
