@@ -21,10 +21,12 @@ def _gen_noise(f_decay, num_samples, sample_rate, device):
         device=device,
     )
     spec = rfft(noise)
-    mask = 1 / (
-        torch.linspace(1, (sample_rate / 2) ** 0.5, spec.shape[0], device=device)
-        ** f_decay
-    )
+    # The power spectral density should be proportional to 1 / f**f_decay,
+    # so the amplitude mask is 1 / f**(f_decay / 2). The generated noise is
+    # one second long, so bin k corresponds to k Hz; clamp DC to 1 Hz.
+    frequencies = torch.arange(spec.shape[0], device=device, dtype=torch.float32)
+    frequencies = frequencies.clamp(min=1.0)
+    mask = frequencies ** (-f_decay / 2)
     spec *= mask
     noise = Audio.rms_normalize(irfft(spec).unsqueeze(0)).squeeze()
     noise = torch.cat([noise] * int(ceil(num_samples / noise.shape[0])))
