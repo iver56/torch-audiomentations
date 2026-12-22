@@ -3,6 +3,7 @@ import pytest
 import torch
 
 from torch_audiomentations import AddColoredNoise
+from torch_audiomentations.augmentations.colored_noise import _gen_noise
 from torch_audiomentations.utils.io import Audio
 from .utils import TEST_FIXTURES_DIR
 
@@ -126,3 +127,21 @@ def test_various_lengths_and_sample_rates():
     output_audio = transform(input_audio, sample_rate=16001).samples
     assert output_audio.shape == input_audio.shape
     assert not torch.equal(output_audio, input_audio)
+
+
+def test_pink_noise_power_spectrum_decays_as_inverse_frequency():
+    # For f_decay=1 (pink noise) the power spectral density is proportional
+    # to 1/f, so the PSD at 1000 Hz should be about a tenth of that at
+    # 100 Hz. Average over seeds to keep the estimate stable.
+    psds = []
+    for seed in range(20):
+        torch.manual_seed(seed)
+        noise = _gen_noise(1.0, 16000, 16000, "cpu")
+        psds.append(torch.fft.rfft(noise).abs() ** 2)
+    psd = torch.stack(psds).mean(dim=0)
+
+    def band_power(center):
+        return psd[int(center * 0.9) : int(center * 1.1)].mean()
+
+    slope = torch.log10(band_power(1000) / band_power(100))
+    assert slope == pytest.approx(-1.0, abs=0.15)
