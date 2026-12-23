@@ -74,6 +74,17 @@ class TestSpliceout(unittest.TestCase):
         self.assertLess(splice_out_samples.sum(), audio_samples.numpy().sum())
         self.assertEqual(splice_out_samples.shape, audio_samples.shape)
 
+    def test_splice_out_short_clip(self):
+        # Clips shorter than max_width (400 ms by default) used to crash
+        # because a sampled splice could be longer than the clip itself.
+        for num_samples in (1600, 16000):
+            for seed in range(5):
+                torch.manual_seed(seed)
+                audio_samples = torch.rand(size=(2, 1, num_samples), dtype=torch.float32)
+                augment = SpliceOut(p=1.0)
+                splice_out_samples = augment(samples=audio_samples, sample_rate=16000)
+                self.assertEqual(splice_out_samples.shape, audio_samples.shape)
+
     @pytest.mark.skip(reason="This test fails and SpliceOut is not released yet")
     @pytest.mark.skipif(not torch.cuda.is_available(), reason="Requires CUDA")
     def test_splice_out_cuda(self):

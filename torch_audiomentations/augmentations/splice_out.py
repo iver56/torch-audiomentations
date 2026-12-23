@@ -73,39 +73,49 @@ class SpliceOut(BaseWaveformTransform):
             random_lengths = self.transform_parameters["splice_lengths"][i]
             sample = samples[i][:, :]
             for j in range(self.num_time_intervals):
-                start = torch.randint(
-                    0,
-                    sample.shape[-1] - random_lengths[j],
-                    size=(1,),
+                # A splice can be longer than the (shrinking) sample when the
+                # clip is shorter than max_width, e.g. the default 400 ms on a
+                # 0.1 s clip. Cap it at the largest even length that fits.
+                splice_length = int(random_lengths[j])
+                if splice_length % 2 != 0:
+                    splice_length += 1
+                splice_length = min(
+                    splice_length, sample.shape[-1] - sample.shape[-1] % 2
+                )
+                if splice_length == 0:
+                    continue
+
+                start = int(
+                    torch.randint(
+                        0,
+                        sample.shape[-1] - splice_length + 1,
+                        size=(1,),
+                    )
                 )
 
-                if random_lengths[j] % 2 != 0:
-                    random_lengths[j] += 1
-
-                hann_window_len = random_lengths[j]
-                hann_window = torch.hann_window(hann_window_len, device=samples.device)
+                hann_window = torch.hann_window(splice_length, device=samples.device)
                 hann_window_left, hann_window_right = (
-                    hann_window[: hann_window_len // 2],
-                    hann_window[hann_window_len // 2 :],
+                    hann_window[: splice_length // 2],
+                    hann_window[splice_length // 2 :],
                 )
 
                 fading_out, fading_in = (
-                    sample[:, start : start + random_lengths[j] // 2],
-                    sample[:, start + random_lengths[j] // 2 : start + random_lengths[j]],
+                    sample[:, start : start + splice_length // 2],
+                    sample[:, start + splice_length // 2 : start + splice_length],
                 )
                 crossfade = hann_window_right * fading_out + hann_window_left * fading_in
                 sample = torch.cat(
                     (
                         sample[:, :start],
                         crossfade[:, :],
-                        sample[:, start + random_lengths[j] :],
+                        sample[:, start + splice_length :],
                     ),
                     dim=-1,
                 )
 
             padding = torch.zeros(
                 (samples[i].shape[0], samples[i].shape[-1] - sample.shape[-1]),
-                dtype=torch.float32,
+                dtype=sample.dtype,
                 device=sample.device,
             )
             sample = torch.cat((sample, padding), dim=-1)
