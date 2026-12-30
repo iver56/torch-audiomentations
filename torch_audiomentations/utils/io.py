@@ -215,12 +215,25 @@ class Audio:
         if num_samples is None:
             original_num_samples = original_total_num_samples - original_sample_offset
         else:
-            original_num_samples = round(
-                num_samples * original_sample_rate / self.sample_rate
+            total_num_samples = math.ceil(
+                original_total_num_samples * self.sample_rate / original_sample_rate
             )
+            if sample_offset + num_samples > total_num_samples:
+                raise ValueError(
+                    f"Cannot load {num_samples} samples from offset {sample_offset}:"
+                    f" the audio has only {total_num_samples} samples"
+                    f" at {self.sample_rate} Hz."
+                )
 
-        if original_sample_offset + original_num_samples > original_total_num_samples:
-            raise ValueError()
+            # The chunk is inside the audio, but converting it to the original sample
+            # rate can round it to zero samples or to slightly past the end.
+            original_sample_offset = min(
+                original_sample_offset, original_total_num_samples - 1
+            )
+            original_num_samples = min(
+                max(1, round(num_samples * original_sample_rate / self.sample_rate)),
+                original_total_num_samples - original_sample_offset,
+            )
 
         if original_samples is None:
             try:
